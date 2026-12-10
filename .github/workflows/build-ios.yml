@@ -139,7 +139,7 @@ jobs:
         shell: bash
         run: |
           python3 - << 'EOF'
-          import glob, os, plistlib, re, shutil
+          import os, plistlib, re
 
           # 1. Align BroadcastUpload entitlement bundle_id mismatch & strip free-Apple-ID-incompatible keys
           unsupported_keys = {
@@ -209,7 +209,7 @@ jobs:
                       f.writelines(out_lines)
                   print("Patched BuildConfiguration.py:", patched_bc)
 
-          # 3. Patch Make.py fallback + copy fake profiles + enable disableProvisioningProfiles
+          # 3. Patch Make.py fallback + enable disableProvisioningProfiles right before build
           mk_path = "build-system/Make/Make.py"
           if os.path.exists(mk_path):
               with open(mk_path, "r", encoding="utf-8") as f:
@@ -221,16 +221,6 @@ jobs:
                   mk,
                   count=1
               )
-
-              hook = (
-                  '    for _p in glob.glob("build-system/fake-codesigning/profiles/*.mobileprovision"):\n'
-                  '        _dst = os.path.join(provisioning_path, os.path.basename(_p))\n'
-                  '        if not os.path.exists(_dst):\n'
-                  '            shutil.copyfile(_p, _dst)\n'
-              )
-              target_line = "    provisioning_profile_files = []"
-              if target_line in mk_new and hook.strip() not in mk_new:
-                  mk_new = mk_new.replace(target_line, hook + "\n" + target_line, 1)
 
               target_invoke = "    bazel_command_line.invoke_build()"
               disable_call = "    bazel_command_line.set_disable_provisioning_profiles()\n"
