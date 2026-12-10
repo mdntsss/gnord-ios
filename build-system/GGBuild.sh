@@ -1,17 +1,8 @@
 #!/bin/bash
-# Build Ghostgram for the simulator (debug_sim_arm64), with bazel's progress visible.
+# Build Ghostgram/GNord with bazel's progress visible.
 #
 #   build-system/GGBuild.sh [extra Make.py args...]      e.g. --continueOnError
-#
-# Config: build-system/ghostgram-configuration.json (gitignored, holds api_id / api_hash /
-# team_id; the committed template is ghostgram-configuration.example.json).
-# Signing: the simulator ignores signatures, but Make.py still resolves aps-environment from a
-# profile whose application-identifier is <team_id>.<bundle_id>. The fake profiles are issued for
-# ph.telegra.Telegraph, so the Ghostgram profiles (build-system/ghostgram-codesigning, gitignored)
-# are used when present; GG_CODESIGN overrides.
-#
-# Do not pipe this through grep: bazel's "[N / TOTAL] <action>" line is the only progress
-# indicator. The full output goes to the log named below.
+#   GG_CONFIGURATION=debug_arm64 build-system/GGBuild.sh
 
 set -uo pipefail
 cd "$(dirname "$0")/.."
@@ -22,16 +13,19 @@ CONFIG="build-system/ghostgram-configuration.json"
 CODESIGN="${GG_CODESIGN:-build-system/ghostgram-codesigning}"
 [ -d "$CODESIGN/profiles" ] || CODESIGN="build-system/fake-codesigning"
 
+# По умолчанию оставляем debug_sim_arm64 для совместимости со старым поведением,
+# а для iPhone переопределяем через переменную окружения GG_CONFIGURATION (например debug_arm64 / release_arm64).
+CONFIGURATION="${GG_CONFIGURATION:-debug_sim_arm64}"
+
 LOG="${GG_BUILD_LOG:-/tmp/gg-build.log}"
 echo "config     : $CONFIG"
 echo "signing    : $CODESIGN"
+echo "build cfg  : $CONFIGURATION"
 echo "log        : $LOG"
 echo
 
 build-system/GGXcodeConfig.sh || exit 1
 
-# Our changes inside submodules live as patches (a submodule commit would point at nothing upstream).
-# Each is applied once per checkout; an already-applied patch is left alone.
 apply_patch() {
     local dir="$1" patch="$2"
     local abs_patch
@@ -43,12 +37,10 @@ apply_patch() {
         exit 1
     fi
 }
-# rules_apple's strip action ignores --action_env (see GGXcodeConfig.sh).
+
 apply_patch build-system/bazel-rules/rules_apple build-system/GGPatches/rules_apple-strip-shell-env.patch
-# Masks and the virtual camera in calls (W3-2): the frame hook in tgcalls' camera capturer.
 apply_patch submodules/TgVoipWebrtc/tgcalls build-system/GGPatches/tgcalls-call-camera-masks.patch
 
-# GGBuildRelease.sh reuses the patch step only.
 [ "${GG_PATCHES_ONLY:-0}" = "1" ] && exit 0
 
 python3 build-system/Make/Make.py --overrideXcodeVersion \
@@ -56,10 +48,9 @@ python3 build-system/Make/Make.py --overrideXcodeVersion \
     build \
     --configurationPath "$CONFIG" \
     --codesigningInformationPath "$CODESIGN" \
-    --buildNumber=1 --configuration=debug_sim_arm64 \
+    --buildNumber=1 --configuration="$CONFIGURATION" \
     "$@" 2>&1 | tee "$LOG"
 
-# PIPESTATUS[0] is Make.py's status; [1] would be tee's, which is always 0.
 status=${PIPESTATUS[0]}
 echo
 if [ "$status" = "0" ]; then

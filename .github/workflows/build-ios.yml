@@ -1,0 +1,309 @@
+name: Build GNord iOS
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_vpn_core:
+        description: "Собрать VPN-ядро (Xray-core)"
+        type: boolean
+        required: false
+        default: false
+      target_platform:
+        description: "Платформа сборки (iphoneos для реального iPhone, iphonesimulator для симулятора)"
+        type: choice
+        options:
+          - iphoneos
+          - iphonesimulator
+        required: false
+        default: iphoneos
+      build_profile:
+        description: "Профиль сборки (debug_arm64 быстрее для теста, release_arm64 — релиз)"
+        type: choice
+        options:
+          - debug_arm64
+          - release_arm64
+          - debug_sim_arm64
+        required: false
+        default: debug_arm64
+
+jobs:
+  build:
+    runs-on: macos-latest
+    env:
+      TARGET_PLATFORM: ${{ inputs.target_platform }}
+      GG_CONFIGURATION: ${{ inputs.target_platform == 'iphonesimulator' && 'debug_sim_arm64' || inputs.build_profile }}
+    steps:
+      - name: Checkout repository with submodules
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Setup Python 3
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Setup Go (for VPN core)
+        if: inputs.build_vpn_core
+        uses: actions/setup-go@v5
+        with:
+          go-version: ">=1.26.0"
+
+      - name: Create configuration file
+        shell: bash
+        run: |
+          printf '%s\n' '${{ secrets.GHOSTGRAM_CONFIG_JSON }}' > build-system/ghostgram-configuration.json
+
+      - name: Align config and fake codesigning profiles
+        shell: bash
+        run: |
+          python3 - << 'EOF'
+          import glob, json, plistlib, subprocess
+
+          cfg_path = "build-system/ghostgram-configuration.json"
+          with open(cfg_path, "r", encoding="utf-8") as f:
+              cfg = json.load(f)
+
+          profiles = glob.glob("build-system/fake-codesigning/profiles/*.mobileprovision")
+          extracted_team = None
+          extracted_bundle = None
+
+          for p in profiles:
+              out = subprocess.run(
+                  ["security", "cms", "-D", "-i", p],
+                  capture_output=True, text=True
+              )
+              raw = out.stdout
+              start = raw.find("<?xml")
+              end = raw.find("</plist>")
+              if start != -1 and end != -1:
+                  plist_data = plistlib.loads(raw[start:end+8].encode("utf-8"))
+                  teams = plist_data.get("TeamIdentifier") or []
+                  if teams and not extracted_team:
+                      extracted_team = teams[0]
+                  ent = plist_data.get("Entitlements") or {}
+                  app_id = ent.get("application-identifier") or ent.get("com.apple.application-identifier")
+                  if app_id and "." in app_id and not extracted_bundle:
+                      prefix, bundle = app_id.split(".", 1)
+                      if bundle != "*":
+                          extracted_bundle = bundle
+                      if not extracted_team:
+                          extracted_team = prefix
+
+          if extracted_team:
+              cfg["team_id"] = extracted_team
+              print(f"Set team_id from fake profile: {extracted_team}")
+          if extracted_bundle:
+              cfg["bundle_id"] = extracted_bundle
+              print(f"Set bundle_id from fake profile: {extracted_bundle}")
+
+          with open(cfg_path, "w", encoding="utf-8") as f:
+              json.dump(cfg, f, indent=2)
+          EOF
+
+      - name: Rebrand Ghostgram text to GNord in UI strings
+        shell: bash
+        run: |
+          python3 - << 'EOF'
+          import os, re
+
+          for root, _, files in os.walk("."):
+              if "/.git" in root or "/submodules" in root or "/third-party" in root or "/build-system" in root:
+                  continue
+              for fname in files:
+                  if fname.endswith((".strings", ".swift", ".m", ".mm", ".plist")):
+                      path = os.path.join(root, fname)
+                      try:
+                          text = open(path, "r", encoding="utf-8").read()
+                      except UnicodeDecodeError:
+                          continue
+                      new_text = re.sub(
+                          r'"([^"]*?)"',
+                          lambda m: '"' + re.sub(r"Ghost[Gg]ram", "GNord", m.group(1)) + '"',
+                          text
+                      )
+                      if new_text != text:
+                          open(path, "w", encoding="utf-8").write(new_text)
+          EOF
+
+      - name: Build VPN core
+        if: inputs.build_vpn_core
+        shell: bash
+        run: |
+          chmod +x Ghostgram/Features/Vless/Core/build-core.sh
+          ./Ghostgram/Features/Vless/Core/build-core.sh
+
+      - name: Patch entitlements, Make.py, and iOS 27.1+ APIs for free Apple ID sideloading
+        shell: bash
+        run: |
+          python3 - << 'EOF'
+          import glob, os, plistlib, re, shutil
+
+          # 1. Align BroadcastUpload entitlement bundle_id mismatch & strip free-Apple-ID-incompatible keys
+          unsupported_keys = {
+              "aps-environment",
+              "com.apple.developer.associated-domains",
+              "com.apple.developer.siri",
+              "com.apple.developer.carplay-maps",
+              "com.apple.developer.carplay-audio",
+              "com.apple.developer.usernotifications.critical-alerts",
+              "com.apple.developer.networking.wifi-info",
+          }
+
+          for root, _, files in os.walk("."):
+              if "/.git" in root or "/submodules" in root or "/third-party" in root:
+                  continue
+              for fname in files:
+                  if fname.endswith(".entitlements"):
+                      path = os.path.join(root, fname)
+                      try:
+                          raw_text = open(path, "r", encoding="utf-8").read()
+                      except UnicodeDecodeError:
+                          continue
+
+                      updated_text = raw_text.replace(
+                          "ph.telegra.Telegraph.BroadcastUpload",
+                          "ph.telegra.Telegraph.Widget.BroadcastUpload"
+                      )
+
+                      try:
+                          plist_obj = plistlib.loads(updated_text.encode("utf-8"))
+                          if isinstance(plist_obj, dict):
+                              removed = [k for k in unsupported_keys if k in plist_obj]
+                              for k in removed:
+                                  del plist_obj[k]
+                              if removed:
+                                  updated_text = plistlib.dumps(plist_obj).decode("utf-8")
+                                  print(f"Stripped {removed} in {path}")
+                      except Exception:
+                          pass
+
+                      if updated_text != raw_text:
+                          open(path, "w", encoding="utf-8").write(updated_text)
+                          print(f"Updated entitlement file: {path}")
+
+          # 2. Patch BuildConfiguration.py
+          bc_path = "build-system/Make/BuildConfiguration.py"
+          with open(bc_path, "r", encoding="utf-8") as f:
+              bc = f.read()
+
+          target = "if 'aps-environment' not in profile_dict['Entitlements']:"
+          if target in bc:
+              lines = bc.splitlines(keepends=True)
+              out_lines = []
+              i = 0
+              patched_bc = False
+              while i < len(lines):
+                  if not patched_bc and target in lines[i]:
+                      indent = re.match(r"^\s*", lines[i]).group(0)
+                      out_lines.append(f"{indent}return profile_dict['Entitlements'].get('aps-environment', 'development')\n")
+                      patched_bc = True
+                      i += 4
+                      continue
+                  out_lines.append(lines[i])
+                  i += 1
+              with open(bc_path, "w", encoding="utf-8") as f:
+                  f.writelines(out_lines)
+              print("Patched BuildConfiguration.py:", patched_bc)
+
+          # 3. Patch Make.py fallback + copy fake profiles + enable disableProvisioningProfiles
+          mk_path = "build-system/Make/Make.py"
+          with open(mk_path, "r", encoding="utf-8") as f:
+              mk = f.read()
+
+          mk_new = re.sub(
+              r"(?m)^([ \t]*)if codesigning_data\.aps_environment is None:\s*\n\1[ \t]+print\(.*\)\s*\n\1[ \t]+sys\.exit\(1\)",
+              lambda m: f"{m.group(1)}if codesigning_data.aps_environment is None:\n{m.group(1)}    codesigning_data.aps_environment = 'development'",
+              mk,
+              count=1
+          )
+
+          hook = (
+              '    for _p in glob.glob("build-system/fake-codesigning/profiles/*.mobileprovision"):\n'
+              '        _dst = os.path.join(provisioning_path, os.path.basename(_p))\n'
+              '        if not os.path.exists(_dst):\n'
+              '            shutil.copyfile(_p, _dst)\n'
+          )
+          target_line = "    provisioning_profile_files = []"
+          if target_line in mk_new and hook.strip() not in mk_new:
+              mk_new = mk_new.replace(target_line, hook + "\n" + target_line, 1)
+
+          target_invoke = "    bazel_command_line.invoke_build()"
+          disable_call = "    bazel_command_line.set_disable_provisioning_profiles()\n"
+          if target_invoke in mk_new and disable_call.strip() not in mk_new:
+              mk_new = mk_new.replace(target_invoke, disable_call + target_invoke, 1)
+
+          if mk_new != mk:
+              with open(mk_path, "w", encoding="utf-8") as f:
+                  f.write(mk_new)
+              print("Patched Make.py: True")
+
+          # 4. Safe fallback for UIView.reservedRegions(kind:) on SDK < iOS 27.1
+          ra_path = "submodules/Display/Source/ReservedArea.swift"
+          with open(ra_path, "r", encoding="utf-8") as f:
+              ra_lines = f.splitlines(keepends=True)
+
+          ra_patched = False
+          for idx, line in enumerate(ra_lines):
+              if "view.reservedRegions(kind: .occlusion)" in line:
+                  indent = line[: len(line) - len(line.lstrip(" \t"))]
+                  ra_lines[idx] = f"{indent}return []\n"
+                  ra_patched = True
+
+          if ra_patched:
+              with open(ra_path, "w", encoding="utf-8") as f:
+                  f.writelines(ra_lines)
+          print("Patched ReservedArea.swift:", ra_patched)
+
+          wc_path = "submodules/Display/Source/WindowContent.swift"
+          with open(wc_path, "r", encoding="utf-8") as f:
+              wc_lines = f.splitlines(keepends=True)
+
+          wc_patched = False
+          for idx, line in enumerate(wc_lines):
+              if "self.eventView.reservedRegions(kind: .division)" in line:
+                  indent = line[: len(line) - len(line.lstrip(" \t"))]
+                  wc_lines[idx] = f"{indent}return nil\n"
+                  wc_patched = True
+
+          if wc_patched:
+              with open(wc_path, "w", encoding="utf-8") as f:
+                  f.writelines(wc_lines)
+          print("Patched WindowContent.swift:", wc_patched)
+          EOF
+
+      - name: Build iOS app and package IPA
+        shell: bash
+        run: |
+          chmod +x build-system/GGBuild.sh
+          set +e
+          ./build-system/GGBuild.sh --outputBuildArtifactsPath build-output
+          RC=$?
+          set -e
+          if [ $RC -ne 0 ]; then
+            echo "=== Tail of /tmp/gg-build.log ==="
+            tail -n 120 /tmp/gg-build.log || true
+            exit $RC
+          fi
+
+          if [ -f "build-output/Telegram.ipa" ]; then
+            cp "build-output/Telegram.ipa" GNord-unsigned.ipa
+          elif [ -f "bazel-bin/Telegram/Telegram.ipa" ]; then
+            cp "bazel-bin/Telegram/Telegram.ipa" GNord-unsigned.ipa
+          else
+            mkdir -p Payload
+            APP_PATH=$(find build-output bazel-bin -name "*.app" -maxdepth 5 2>/dev/null | head -n 1)
+            if [ -z "$APP_PATH" ]; then
+              echo "Ошибка: ни .ipa, ни .app не найдены после сборки"
+              exit 1
+            fi
+            cp -R "$APP_PATH" Payload/
+            zip -qry GNord-unsigned.ipa Payload
+          fi
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: GNord-IPA
+          path: GNord-unsigned.ipa
+          if-no-files-found: error
