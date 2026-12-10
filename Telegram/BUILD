@@ -443,10 +443,10 @@ plist_fragment(
             <key>CFBundleTypeRole</key>
             <string>Viewer</string>
             <key>CFBundleURLName</key>
-            <string>{telegram_bundle_id}.ghostgram</string>
+            <string>{telegram_bundle_id}.gnord</string>
             <key>CFBundleURLSchemes</key>
             <array>
-                <string>ghostgram</string>
+                <string>gnord</string>
                 <string>gg</string>
             </array>
         </dict>
@@ -590,7 +590,7 @@ official_communication_notifications_fragment = """
 <key>com.apple.developer.usernotifications.communication</key>
 <true/>
 """
-communication_notifications_fragment = official_communication_notifications_fragment if (telegram_bundle_id in official_bundle_ids or telegram_bundle_id == "org.ghostgram.app") else "" # GHOST: Ghostgram's profiles carry the entitlement
+communication_notifications_fragment = official_communication_notifications_fragment if (telegram_bundle_id in official_bundle_ids or telegram_bundle_id == "org.gnord.app") else "" # GHOST: Ghostgram's profiles carry the entitlement
 
 official_notification_filtering_fragment = """
 <key>com.apple.developer.usernotifications.filtering</key>
@@ -669,7 +669,7 @@ plist_fragment(
     template =
     """
     <key>CFBundleDisplayName</key>
-    <string>Ghostgram</string> <!-- GHOST: app name -->
+    <string>GNord</string> <!-- GHOST: app name -->
     """
 )
 
@@ -1136,7 +1136,7 @@ plist_fragment(
     <key>CFBundleIdentifier</key>
     <string>{telegram_bundle_id}.Share</string>
     <key>CFBundleName</key>
-    <string>Ghostgram</string> <!-- GHOST: app name -->
+    <string>GNord</string> <!-- GHOST: app name -->
     <key>CFBundlePackageType</key>
     <string>XPC!</string>
     <key>NSExtension</key>
@@ -1241,7 +1241,7 @@ plist_fragment(
     <key>CFBundleIdentifier</key>
     <string>{telegram_bundle_id}.NotificationContent</string>
     <key>CFBundleName</key>
-    <string>Ghostgram</string> <!-- GHOST: app name -->
+    <string>GNord</string> <!-- GHOST: app name -->
     <key>CFBundlePackageType</key>
     <string>XPC!</string>
     <key>NSExtension</key>
@@ -1349,7 +1349,7 @@ plist_fragment(
     <key>CFBundleIdentifier</key>
     <string>{telegram_bundle_id}.Widget</string>
     <key>CFBundleName</key>
-    <string>Ghostgram</string> <!-- GHOST: app name -->
+    <string>GNord</string> <!-- GHOST: app name -->
     <key>CFBundlePackageType</key>
     <string>XPC!</string>
     <key>NSExtension</key>
@@ -1497,7 +1497,7 @@ plist_fragment(
     <key>CFBundleIdentifier</key>
     <string>{telegram_bundle_id}.SiriIntents</string>
     <key>CFBundleName</key>
-    <string>Ghostgram</string> <!-- GHOST: app name -->
+    <string>GNord</string> <!-- GHOST: app name -->
     <key>CFBundlePackageType</key>
     <string>XPC!</string>
     <key>NSExtension</key>
@@ -1669,7 +1669,7 @@ plist_fragment(
     <key>CFBundleIdentifier</key>
     <string>{telegram_bundle_id}.BroadcastUpload</string>
     <key>CFBundleName</key>
-    <string>Ghostgram</string> <!-- GHOST: app name -->
+    <string>GNord</string> <!-- GHOST: app name -->
     <key>CFBundlePackageType</key>
     <string>XPC!</string>
     <key>NSExtension</key>
@@ -1763,7 +1763,7 @@ plist_fragment(
     <key>CFBundleIdentifier</key>
     <string>{telegram_bundle_id}.NotificationService</string>
     <key>CFBundleName</key>
-    <string>Ghostgram</string> <!-- GHOST: app name -->
+    <string>GNord</string> <!-- GHOST: app name -->
     <key>CFBundlePackageType</key>
     <string>XPC!</string>
     <key>NSExtension</key>
@@ -1833,11 +1833,11 @@ plist_fragment(
     <key>CFBundleDevelopmentRegion</key>
     <string>en</string>
     <key>CFBundleDisplayName</key>
-    <string>Ghostgram</string> <!-- GHOST: app name -->
+    <string>GNord</string> <!-- GHOST: app name -->
     <key>CFBundleIdentifier</key>
     <string>{telegram_bundle_id}</string>
     <key>CFBundleName</key>
-    <string>Ghostgram</string> <!-- GHOST: app name -->
+    <string>GNord</string> <!-- GHOST: app name -->
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleSignature</key>
@@ -1899,13 +1899,13 @@ plist_fragment(
     <key>NSFaceIDUsageDescription</key>
     <string>You can use Face ID to unlock the app.</string>
     <key>NSLocationAlwaysUsageDescription</key>
-    <string>When you send your location to your friends, Ghostgram needs access to show them a map. You also need this to send locations from an Apple Watch.</string> <!-- GHOST: app name -->
+    <string>When you send your location to your friends, GNord needs access to show them a map. You also need this to send locations from an Apple Watch.</string> <!-- GHOST: app name -->
     <key>NSLocationWhenInUseUsageDescription</key>
-    <string>When you send your location to your friends, Ghostgram needs access to show them a map.</string> <!-- GHOST: app name -->
+    <string>When you send your location to your friends, GNord needs access to show them a map.</string> <!-- GHOST: app name -->
     <key>NSMicrophoneUsageDescription</key>
     <string>We need this so that you can record and share voice messages and videos with sound.</string>
     <key>NSMotionUsageDescription</key>
-    <string>When you send your location to your friends, Ghostgram needs access to show them a map.</string> <!-- GHOST: app name -->
+    <string>When you send your location to your friends, GNord needs access to show them a map.</string> <!-- GHOST: app name -->
     <key>NSPhotoLibraryAddUsageDescription</key>
     <string>We need this so that you can share photos and videos from your photo library.</string>
     <key>NSPhotoLibraryUsageDescription</key>
@@ -2018,9 +2018,9 @@ plist_fragment(
                 <string>public.data</string>
             </array>
             <key>UTTypeDescription</key>
-            <string>Ghostgram Mask</string>
+            <string>GNord Mask</string>
             <key>UTTypeIdentifier</key>
-            <string>org.ghostgram.mask</string>
+            <string>org.gnord.mask</string>
             <key>UTTypeTagSpecification</key>
             <dict>
                 <key>public.filename-extension</key>
@@ -2107,7 +2107,7 @@ widget_runtime_extension(
 
 ios_application(
     name = "Telegram",
-    bundle_name = "Ghostgram", # GHOST: Ghostgram.app with the Ghostgram executable, as in the old client
+    bundle_name = "GNord", # GHOST: Ghostgram.app with the Ghostgram executable, as in the old client
     bundle_id = "{telegram_bundle_id}".format(
         telegram_bundle_id = telegram_bundle_id,
     ),
