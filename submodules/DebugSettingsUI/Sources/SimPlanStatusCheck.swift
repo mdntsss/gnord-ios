@@ -11,15 +11,7 @@ import AlertInputFieldComponent
 
 // Debug Settings ▸ SIM Plan Check: asks iOS whether this iPhone has an active cellular plan for a phone number, the
 // check India's SIM binding needs (`CTCellularPlanStatus`'s phone-number API, iOS 27+).
-//
-// Measured on iOS 27.2.1 (an iPhone with no Indian SIM), so testers in India can confirm the rest:
-// - It needs no entitlement. The UPI calls of the same class (`getTokenWithCompletion`, `checkValidity(ofToken:)`) fail
-//   with EPERM without `com.apple.developer.upi-device-validation`; these do not.
-// - iOS offers it per number: Indian (+91) numbers were `notAuthorized` (a prompt can be requested), UAE, UK and US
-//   numbers `restricted`.
-// - `requestAuthorization` first matches the number against the device's plan: a +91 number that was not on the device
-//   got a system alert "Unable to Verify Phone Number" (OK only) and `notSupported`.
-// - Before authorization the hint reads `unavailable`/`high` for every number, so it is only asked for once authorized.
+// Temporarily stubbed for builds using SDKs prior to iOS 27 (such as Xcode 26.6).
 
 private struct SimPlanStatusCheckReport {
     let verdict: String
@@ -68,112 +60,19 @@ private func cellularLinesDescription() -> String {
     }.joined(separator: ", ")
 }
 
-private func errorDescription(_ error: Error) -> String {
-    let error = error as NSError
-    return "\(error.domain) \(error.code): \(error.localizedDescription)"
-}
-
-@available(iOS 27.0, *)
-private func authorizationName(_ value: CTCellularPlanStatusAuthorization) -> String {
-    switch value {
-    case .notAuthorized:
-        return "notAuthorized"
-    case .authorized:
-        return "authorized"
-    case .restricted:
-        return "restricted"
-    case .notSupported:
-        return "notSupported"
-    @unknown default:
-        return "unknown (\(value.rawValue))"
-    }
-}
-
-@available(iOS 27.0, *)
 @MainActor
 private func runSimPlanStatusCheck(phoneNumber: String) async -> SimPlanStatusCheckReport {
-    let clock = ContinuousClock()
-    var steps: [String] = []
-    func milliseconds(since start: ContinuousClock.Instant) -> Int {
-        let elapsed = clock.now - start
-        return Int(elapsed.components.seconds * 1000 + elapsed.components.attoseconds / 1_000_000_000_000_000)
-    }
-
-    var authorization: CTCellularPlanStatusAuthorization?
-    var failure: String?
-
-    var start = clock.now
-    do {
-        let value = try await CTCellularPlanStatus.authorizationStatus(forPhoneNumber: phoneNumber)
-        authorization = value
-        steps.append("Status: \(authorizationName(value)) (\(milliseconds(since: start)) ms)")
-    } catch let error {
-        failure = errorDescription(error)
-        steps.append("Status: error \(errorDescription(error))")
-    }
-
-    if authorization == .notAuthorized {
-        start = clock.now
-        do {
-            let value = try await CTCellularPlanStatus.requestAuthorization(forPhoneNumber: phoneNumber)
-            authorization = value
-            steps.append("Request: \(authorizationName(value)) (\(milliseconds(since: start)) ms)")
-        } catch let error {
-            failure = errorDescription(error)
-            steps.append("Request: error \(errorDescription(error))")
-        }
-    }
-
-    var hint: (CTCellularPlanStatusAvailability, CTCellularPlanStatusAvailabilityConfidence)?
-    if authorization == .authorized {
-        start = clock.now
-        do {
-            let value = try await CTCellularPlanStatus.hint(forPhoneNumber: phoneNumber)
-            hint = value
-            let availability = value.0 == .available ? "available" : "unavailable"
-            let confidence = value.1 == .high ? "high" : "low"
-            steps.append("Hint: \(availability), \(confidence) confidence (\(milliseconds(since: start)) ms)")
-        } catch let error {
-            failure = errorDescription(error)
-            steps.append("Hint: error \(errorDescription(error))")
-        }
-    }
-
-    let verdict: String
-    if let hint {
-        switch (hint.0, hint.1) {
-        case (.available, .high):
-            verdict = "PASS: iOS reports an active plan for this number on this iPhone."
-        case (.available, _):
-            verdict = "LIKELY: iOS reports a plan for this number on this iPhone, with low confidence."
-        case (_, .high):
-            verdict = "FAIL: iOS reports no active plan for this number on this iPhone."
-        default:
-            verdict = "UNKNOWN: iOS can't tell whether this number's plan is active (low confidence)."
-        }
-    } else if let failure, authorization != .restricted, authorization != .notSupported {
-        verdict = "ERROR: \(failure)"
-    } else {
-        switch authorization {
-        case .restricted?:
-            verdict = "NOT OFFERED: iOS doesn't offer this check for this number."
-        case .notSupported?:
-            verdict = "NO MATCH: iOS couldn't match this number to a plan on this iPhone."
-        case .notAuthorized?:
-            verdict = "DENIED: permission to check this number was not given."
-        default:
-            verdict = "ERROR: no result."
-        }
-    }
-
     let details = [
-        "Number: \(maskedPhoneNumber(phoneNumber))"
-    ] + steps + [
+        "Number: \(maskedPhoneNumber(phoneNumber))",
+        "Status: unavailable in this SDK build",
         "Lines: \(cellularLinesDescription())",
         "Device: \(deviceModelIdentifier()), iOS \(UIDevice.current.systemVersion)",
         "Time: \(ISO8601DateFormatter().string(from: Date()))"
     ]
-    return SimPlanStatusCheckReport(verdict: verdict, details: details)
+    return SimPlanStatusCheckReport(
+        verdict: "UNAVAILABLE: SIM Plan Check APIs require iOS 27 SDK.",
+        details: details
+    )
 }
 
 private func presentSimPlanStatusResult(context: AccountContext, phoneNumber: String, report: SimPlanStatusCheckReport, present: @escaping (ViewController) -> Void) {
@@ -200,9 +99,6 @@ private func presentSimPlanStatusResult(context: AccountContext, phoneNumber: St
 }
 
 private func runSimPlanStatusCheckAndPresent(context: AccountContext, phoneNumber: String, present: @escaping (ViewController) -> Void) {
-    guard #available(iOS 27.0, *) else {
-        return
-    }
     Task { @MainActor in
         let report = await runSimPlanStatusCheck(phoneNumber: phoneNumber)
         presentSimPlanStatusResult(context: context, phoneNumber: phoneNumber, report: report, present: present)
@@ -252,14 +148,6 @@ private func presentSimPlanOtherNumberInput(context: AccountContext, present: @e
 }
 
 func presentSimPlanStatusCheck(context: AccountContext, present: @escaping (ViewController) -> Void) {
-    guard #available(iOS 27.0, *) else {
-        present(AlertScreen(context: context, content: [
-            AnyComponentWithIdentity(id: "title", component: AnyComponent(AlertTitleComponent(title: "SIM Plan Check"))),
-            AnyComponentWithIdentity(id: "text", component: AnyComponent(AlertTextComponent(content: .plain("Needs iOS 27 or later. This iPhone runs iOS \(UIDevice.current.systemVersion)."))))
-        ], actions: [.init(title: "OK", type: .default)]))
-        return
-    }
-
     let _ = (context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: context.account.peerId))
     |> deliverOnMainQueue).start(next: { peer in
         var accountNumber: String?
