@@ -290,9 +290,9 @@ http_file(
 )
 
 provisioning_profile_repository = use_extension("@build_bazel_rules_apple//apple:apple.bzl", "provisioning_profile_repository_extension")
-#provisioning_profile_repository.setup(
-#    fallback_profiles = "//path/to/some:filegroup", # Profiles to use if one isn't found locally
-#)
+provisioning_profile_repository.setup(
+    fallback_profiles = "//build-system/fake-codesigning:fake_profiles",
+)
 
 bazel_dep(name = "build_configuration")
 local_path_override(
