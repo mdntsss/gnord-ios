@@ -268,6 +268,18 @@ jobs:
               print("Patched WindowContent.swift:", wc_patched)
           EOF
 
+      - name: Debug Telegram/BUILD before build
+        shell: bash
+        run: |
+          echo "=== GIT HEAD & STATUS ==="
+          git rev-parse HEAD
+          git status -s Telegram/BUILD || true
+          git diff Telegram/BUILD || true
+          echo "=== LINES 1440..1485 OF Telegram/BUILD ==="
+          nl -ba Telegram/BUILD | sed -n '1440,1485p'
+          echo "=== ALL WidgetExtension & provisioning_profile IN Telegram/BUILD ==="
+          grep -n -C 3 -E 'name = "WidgetExtension"|provisioning_profile' Telegram/BUILD || true
+
       - name: Build iOS app and package IPA
         shell: bash
         run: |
