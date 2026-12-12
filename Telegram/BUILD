@@ -1221,7 +1221,7 @@ ios_extension(
         ":AppNameInfoPlist",
     ],
     minimum_os_version = minimum_os_version,
-    provisioning_profile = "//build-system/fake-codesigning:profiles/Widget.mobileprovision",
+    provisioning_profile = "//build-system/fake-codesigning:profiles/Share.mobileprovision",
     deps = [":ShareExtensionLib"],
     frameworks = [
         ":TelegramUIFramework"
@@ -1326,7 +1326,7 @@ ios_extension(
     ],
     minimum_os_version = minimum_os_version, # maintain the same minimum OS version across extensions
     #ipa_post_processor = ":SetMinOsVersionNotificationContentExtension",
-    provisioning_profile = "//build-system/fake-codesigning:profiles/Widget.mobileprovision",
+    provisioning_profile = "//build-system/fake-codesigning:profiles/NotificationContent.mobileprovision",
     deps = [":NotificationContentExtensionLib"],
     frameworks = [
         ":TelegramUIFramework"
@@ -1467,7 +1467,7 @@ ios_extension(
     # (error 90208). Same reason the other extensions' patches are commented out.
     #ipa_post_processor = ":SetMinOsVersionWidgetExtension",
     #provides_main = True,
-    provisioning_profile = "//build-system/fake-codesigning:profiles/Widget.mobileprovision",
+    provisioning_profile = "//build-system/fake-codesigning:profiles/WidgetExtension.mobileprovision",
     deps = [
         ":WidgetExtensionLib",
     ],
@@ -1641,7 +1641,7 @@ ios_extension(
     ],
     minimum_os_version = minimum_os_version, # maintain the same minimum OS version across extensions
     #ipa_post_processor = ":SetMinOsVersionIntentsExtension",
-    provisioning_profile = "//build-system/fake-codesigning:profiles/Widget.mobileprovision",
+    provisioning_profile = "//build-system/fake-codesigning:profiles/Intents.mobileprovision",
     deps = [":IntentsExtensionLib"],
     frameworks = [
         ":SwiftSignalKitFramework",
@@ -1733,7 +1733,7 @@ ios_extension(
     ],
     minimum_os_version = minimum_os_version, # maintain the same minimum OS version across extensions
     #ipa_post_processor = ":SetMinOsVersionBroadcastUploadExtension",
-    provisioning_profile = "//build-system/fake-codesigning:profiles/Widget.mobileprovision",
+    provisioning_profile = "//build-system/fake-codesigning:profiles/BroadcastUpload.mobileprovision",
     deps = [":BroadcastUploadExtensionLib"],
     frameworks = [
         ":TelegramUIFramework",
@@ -1790,7 +1790,7 @@ ios_extension(
         ":AppNameInfoPlist",
     ],
     minimum_os_version = minimum_os_version, # maintain the same minimum OS version across extensions
-    provisioning_profile = "//build-system/fake-codesigning:profiles/Widget.mobileprovision",
+    provisioning_profile = "//build-system/fake-codesigning:profiles/NotificationService.mobileprovision",
     deps = ["//Telegram/NotificationService:NotificationServiceExtensionLib"],
     frameworks = [
         ":MtProtoKitFramework",
@@ -2095,7 +2095,7 @@ ios_application(
     ),
     families = ["iphone", "ipad"],
     minimum_os_version = minimum_os_version,
-    provisioning_profile = "//build-system/fake-codesigning:profiles/Widget.mobileprovision",
+    provisioning_profile = "//build-system/fake-codesigning:profiles/Telegram.mobileprovision",
     entitlements = ":TelegramEntitlements.entitlements",
     infoplists = [
         ":TelegramInfoPlist",
