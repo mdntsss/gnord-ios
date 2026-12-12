@@ -1467,7 +1467,7 @@ ios_extension(
     # (error 90208). Same reason the other extensions' patches are commented out.
     #ipa_post_processor = ":SetMinOsVersionWidgetExtension",
     #provides_main = True,
-    provisioning_profile = "//build-system/fake-codesigning:profiles/WidgetExtension.mobileprovision",
+    provisioning_profile = "//build-system/fake-codesigning:profiles/Widget.mobileprovision",
     deps = [
         ":WidgetExtensionLib",
     ],
