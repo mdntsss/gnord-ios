@@ -1,0 +1,154 @@
+name: Update Mobileprovision ExpirationDate
+
+on:
+  workflow_dispatch:
+    inputs:
+      days_to_add:
+        description: "На сколько дней сдвинуть ExpirationDate"
+        type: string
+        required: false
+        default: "365"
+      commit_changes:
+        description: "Закоммитить и запушить обновлённые .mobileprovision в ветку"
+        type: boolean
+        required: false
+        default: true
+
+permissions:
+  contents: write
+
+jobs:
+  update-expiry:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+
+      - name: Setup Python 3
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Update ExpirationDate in mobileprovision profiles
+        env:
+          DAYS_TO_ADD: ${{ inputs.days_to_add }}
+        run: |
+          python3 - << 'EOF'
+          import datetime
+          import glob
+          import os
+          import plistlib
+          import subprocess
+          import sys
+          import tempfile
+
+          days_to_add = int(os.environ.get("DAYS_TO_ADD", "365"))
+          profiles_glob = "build-system/fake-codesigning/profiles/*.mobileprovision"
+          files = sorted(glob.glob(profiles_glob))
+
+          if not files:
+              print("No .mobileprovision files found", file=sys.stderr)
+              sys.exit(1)
+
+          def extract_plist(profile_path: str) -> dict:
+              res = subprocess.run(
+                  ["/usr/bin/openssl", "smime", "-inform", "der", "-verify", "-noverify", "-in", profile_path],
+                  capture_output=True,
+              )
+              if res.returncode != 0 or not res.stdout:
+                  raise RuntimeError(f"Failed to parse {profile_path}: {res.stderr.decode(errors='replace')}")
+              return plistlib.loads(res.stdout)
+
+          def repack_der(plist_bytes: bytes, out_path: str) -> None:
+              with tempfile.NamedTemporaryFile(suffix=".plist", delete=False) as tmp_plist:
+                  tmp_plist.write(plist_bytes)
+                  tmp_plist_path = tmp_plist.name
+
+              key_tmp = tempfile.NamedTemporaryFile(suffix=".pem", delete=False).name
+              cert_tmp = tempfile.NamedTemporaryFile(suffix=".pem", delete=False).name
+              try:
+                  subprocess.run(
+                      [
+                          "/usr/bin/openssl",
+                          "req",
+                          "-x509",
+                          "-newkey",
+                          "rsa:2048",
+                          "-keyout",
+                          key_tmp,
+                          "-out",
+                          cert_tmp,
+                          "-days",
+                          "3650",
+                          "-nodes",
+                          "-subj",
+                          "/CN=GNord Fake Codesign",
+                      ],
+                      check=True,
+                      capture_output=True,
+                  )
+                  res = subprocess.run(
+                      [
+                          "/usr/bin/openssl",
+                          "/usr/bin/openssl" if False else "smime",
+                          "-sign",
+                          "-signer",
+                          cert_tmp,
+                          "-inkey",
+                          key_tmp,
+                          "-in",
+                          tmp_plist_path,
+                          "-outform",
+                          "DER",
+                          "-binary",
+                          "-nodetach",
+                      ],
+                      capture_output=True,
+                  )
+                  if res.returncode != 0:
+                      raise RuntimeError(res.stderr.decode(errors="replace"))
+                  with open(out_path, "wb") as f:
+                      f.write(res.stdout)
+              finally:
+                  for p in (tmp_plist_path, key_tmp, cert_tmp):
+                      if os.path.exists(p):
+                          os.remove(p)
+
+          for path in files:
+              data = extract_plist(path)
+              old_exp = data.get("ExpirationDate")
+              base_dt = old_exp if isinstance(old_exp, datetime.datetime) else datetime.datetime.now(datetime.timezone.utc)
+              if base_dt.tzinfo is None:
+                  base_dt = base_dt.replace(tzinfo=datetime.timezone.utc)
+              new_exp = base_dt + datetime.timedelta(days=days_to_add)
+              data["ExpirationDate"] = new_exp
+
+              plist_bytes = plistlib.dumps(data, fmt=plistlib.FMT_XML)
+              repack_der(plist_bytes, path)
+
+              # Сразу проверяем, что полученный файл читается обратно через openssl
+              verify = subprocess.run(
+                  ["/usr/bin/openssl", "smime", "-inform", "der", "-verify", "-noverify", "-in", path],
+                  capture_output=True,
+                  text=True,
+              )
+              if verify.returncode != 0 or "<key>ExpirationDate</key>" not in verify.stdout:
+                  raise RuntimeError(f"Verification failed after update for {path}")
+
+              print(f"OK: {path} -> ExpirationDate = {new_exp.isoformat()}")
+          EOF
+
+      - name: Commit and push updated profiles
+        if: inputs.commit_changes
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add build-system/fake-codesigning/profiles/*.mobileprovision
+          if git diff --staged --quiet; then
+            echo "No changes to commit."
+          else
+            git commit -m "Update ExpirationDate in mobileprovision profiles (+${{ inputs.days_to_add }}d)"
+            git push
+          fi
